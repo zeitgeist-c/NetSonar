@@ -492,10 +492,16 @@ class EmptyState(QFrame):
         self.body_label = QLabel(body)
         self.body_label.setProperty("role", "emptyBody")
         self.body_label.setWordWrap(True)
-        self.body_label.setMaximumWidth(460)
+        self.body_label.setFixedWidth(460)
         self.body_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.body_label.setVisible(bool(body))
-        layout.addWidget(self.body_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        body_wrap = QHBoxLayout()
+        body_wrap.setContentsMargins(0, 0, 0, 0)
+        body_wrap.setSpacing(0)
+        body_wrap.addStretch(1)
+        body_wrap.addWidget(self.body_label)
+        body_wrap.addStretch(1)
+        layout.addLayout(body_wrap)
 
         self.action_button: AppButton | None = None
         if action_text:
@@ -503,7 +509,13 @@ class EmptyState(QFrame):
             self.action_button = AppButton(
                 action_text, icon=action_icon, variant="primary", size="md"
             )
-            layout.addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignHCenter)
+            btn_wrap = QHBoxLayout()
+            btn_wrap.setContentsMargins(0, 0, 0, 0)
+            btn_wrap.setSpacing(0)
+            btn_wrap.addStretch(1)
+            btn_wrap.addWidget(self.action_button)
+            btn_wrap.addStretch(1)
+            layout.addLayout(btn_wrap)
         layout.addStretch(1)
 
     def set_message(self, title: str | None = None, body: str | None = None) -> None:
