@@ -365,7 +365,7 @@ class DashboardTab(QWidget):
 
         content = QWidget()
         root = QVBoxLayout(content)
-        root.setContentsMargins(24, 20, 24, 22)
+        root.setContentsMargins(24, 18, 24, 20)
         root.setSpacing(14)
 
         page_header = PageHeader(
@@ -382,7 +382,7 @@ class DashboardTab(QWidget):
         root.addWidget(page_header)
 
         cards_row = QHBoxLayout()
-        cards_row.setSpacing(10)
+        cards_row.setSpacing(12)
         self.card_conns = StatCard(t("Bugünkü Akış"), "0", "blue", t("canlı izleme"), icon="connections")
         self.card_threats = StatCard(t("Tehdit"), "0", "red", t("toplam"), icon="shield")
         self.card_blocked = StatCard(t("Engellenen"), "0", "amber", t("IP adresi"), icon="blocked")
@@ -397,7 +397,7 @@ class DashboardTab(QWidget):
 
         # ── Sol: veri kolonu ──
         left = QWidget()
-        left.setStyleSheet("background:transparent;")
+        left.setObjectName("transparentPane")
         left_col = QVBoxLayout(left)
         left_col.setContentsMargins(0, 0, 0, 0)
         left_col.setSpacing(12)
@@ -411,7 +411,7 @@ class DashboardTab(QWidget):
         speed_row.setSpacing(10)
         self._speed_lbl = QLabel("0.0 KB/s")
         self._speed_lbl.setStyleSheet(
-            f"color:{C['accent']}; font-family:'Cascadia Mono',monospace; font-size:20px; font-weight:700; border:none;"
+            f"color:{C['accent']}; font-family:'Cascadia Mono',monospace; font-size:22px; font-weight:700; border:none;"
         )
         speed_row.addWidget(self._speed_lbl)
         self._flow_lbl = _muted_label(t("Anlık hız"))
@@ -429,8 +429,8 @@ class DashboardTab(QWidget):
         for short in (t("Saat"), t("Bugün"), t("Hafta"), t("30 Gün")):
             chip = QLabel(f"{short} —")
             chip.setStyleSheet(
-                f"color:{C['text3']}; background:{C['bg3']}; border:1px solid {C['border']}; "
-                f"border-radius:6px; padding:4px 9px; font-size:11px; font-family:'Cascadia Mono',monospace;"
+                f"color:{C['text2']}; background:{C['bg3']}; border:1px solid {C['border']}; "
+                f"border-radius:6px; padding:4px 10px; font-size:11px; font-family:'Cascadia Mono',monospace;"
             )
             period_row.addWidget(chip)
             self._period_labels[short] = chip
@@ -697,7 +697,7 @@ class AnalysisTab(QWidget):
 
         # ── Left: workspace ──
         workspace = QWidget()
-        workspace.setStyleSheet("background:transparent;")
+        workspace.setObjectName("transparentPane")
         wsl = QVBoxLayout(workspace)
         wsl.setContentsMargins(0, 0, 0, 0)
         wsl.setSpacing(12)
@@ -711,10 +711,12 @@ class AnalysisTab(QWidget):
         risk_lay.setVerticalSpacing(5)
 
         self._risk_score = QLabel("-")
-        self._risk_score.setMinimumSize(112, 72)
+        self._risk_score.setMinimumSize(108, 68)
         self._risk_score.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._risk_score.setStyleSheet(
-            f"font-size:38px; font-weight:700; color:{C['text3']}; font-family:'Cascadia Mono',monospace; border:none;"
+            f"font-size:34px; font-weight:700; color:{C['text3']}; background:{C['bg3']}; "
+            f"border:1px solid {C['border']}; border-radius:10px; padding:4px 10px; "
+            f"font-family:'Cascadia Mono',monospace;"
         )
         risk_lay.addWidget(self._risk_score, 0, 0, 3, 1)
 
@@ -742,29 +744,25 @@ class AnalysisTab(QWidget):
         wsl.addWidget(risk_frame)
 
         report_card = NeoCard(t("Analiz Sonucu"), t("risklerin sade ve uygulanabilir özeti"))
-        export_row = QHBoxLayout()
-        export_row.setSpacing(6)
-        export_row.addStretch()
         for fmt, label in (("json", "JSON"), ("csv", "CSV"), ("txt", "TXT")):
             export_btn = AppButton(t("{label} indir", label=label), variant="ghost", size="sm")
             export_btn.clicked.connect(lambda _, target=fmt: self._export(target))
-            export_row.addWidget(export_btn)
-        report_card.body_layout().addLayout(export_row)
+            report_card.add_header_widget(export_btn)
         report_card.body_layout().setContentsMargins(0, 0, 0, 0)
+        report_card.body_layout().setSpacing(0)
         self._report_browser = QTextBrowser()
+        self._report_browser.setProperty("embedded", "true")
         self._report_browser.setOpenExternalLinks(True)
         self._report_browser.setMinimumHeight(280)
-        self._report_browser.setStyleSheet(
-            f"QTextBrowser {{ background:{C['bg2']}; border:1px solid {C['border']}; border-radius:8px; color:{C['text']}; font-size:13px; padding:4px; }}"
-        )
         self._set_report_empty_state(t("Henüz görüntülenecek bir analiz sonucu yok."))
-        report_card.body_layout().insertWidget(0, self._report_browser)
+        report_card.body_layout().addWidget(self._report_browser)
         wsl.addWidget(report_card, 3)
 
         susp_card = NeoCard(t("Şüpheli Akışlar"), t("neden ve önerilen işlem ayrı gösterilir"))
         susp_body = susp_card.body_layout()
         susp_body.setContentsMargins(0, 0, 0, 0)
         self._susp_table = QTableWidget()
+        self._susp_table.setProperty("embedded", "true")
         self._susp_table.setColumnCount(6)
         self._susp_table.setHorizontalHeaderLabels(["IP / Port", t("Süreç"), t("Risk nedeni"), t("Önerilen işlem"), t("Durum"), t("İşlem")])
         _configure_table(self._susp_table)
@@ -794,9 +792,10 @@ class AnalysisTab(QWidget):
         tech_body = self._technical_card.body_layout()
         tech_body.setContentsMargins(0, 0, 0, 0)
         self._preview_browser = QTextBrowser()
+        self._preview_browser.setProperty("embedded", "true")
         self._preview_browser.setMinimumHeight(170)
         self._preview_browser.setStyleSheet(
-            f"QTextBrowser {{ background:#080D17; color:{C['text2']}; border:1px solid {C['border']}; border-radius:8px; font-family:'Cascadia Mono',monospace; font-size:12px; }}"
+            f"QTextBrowser {{ background:{C['bg1']}; color:{C['text2']}; border:none; border-bottom-left-radius:10px; border-bottom-right-radius:10px; font-family:'Cascadia Mono',monospace; font-size:12px; padding:8px; }}"
         )
         tech_body.addWidget(self._preview_browser)
         self._technical_card.setVisible(False)
@@ -809,6 +808,7 @@ class AnalysisTab(QWidget):
         hist_body = hist_card.body_layout()
         hist_body.setContentsMargins(0, 0, 0, 0)
         self._hist_table = QTableWidget()
+        self._hist_table.setProperty("embedded", "true")
         self._hist_table.setColumnCount(4)
         self._hist_table.setHorizontalHeaderLabels([t("Tarih"), t("Sağlayıcı"), t("Risk"), t("Durum")])
         _configure_table(self._hist_table)
@@ -870,7 +870,11 @@ class AnalysisTab(QWidget):
             color, score_txt, level, _ = "#ff1744", f"{score:.1f}", t("Kritik risk"), "⚠"
 
         self._risk_score.setText(score_txt)
-        self._risk_score.setStyleSheet(f"font-size:38px;font-weight:700;color:{color};font-family:'Cascadia Mono',monospace;border:none;")
+        self._risk_score.setStyleSheet(
+            f"font-size:34px;font-weight:700;color:{color};background:{C['bg3']};"
+            f"border:1px solid {C['border']};border-radius:10px;padding:4px 10px;"
+            f"font-family:'Cascadia Mono',monospace;"
+        )
         self._risk_status.setText(status)
         self._risk_status.setStyleSheet(f"font-size:17px;font-weight:700;color:{color};border:none;")
         self._risk_level.setText(level)
@@ -1243,35 +1247,38 @@ class MainWindow(QMainWindow):
     def _build_topbar(self):
         bar = QFrame()
         bar.setObjectName("topBar")
-        bar.setStyleSheet(
-            f"QFrame {{ background:{C['bg1']}; border:none; "
-            f"border-bottom:1px solid {C['border']}; }}"
-        )
-        bar.setFixedHeight(72)
+        bar.setFixedHeight(60)
         lay = QHBoxLayout(bar)
-        lay.setContentsMargins(20, 0, 20, 0)
-        lay.setSpacing(14)
+        lay.setContentsMargins(18, 0, 20, 0)
+        lay.setSpacing(12)
 
         logo_pix = QLabel()
-        logo_pix.setPixmap(_app_logo_pixmap(42))
-        logo_pix.setFixedSize(46, 46)
+        logo_pix.setPixmap(_app_logo_pixmap(34))
+        logo_pix.setFixedSize(38, 38)
         logo_pix.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo_pix.setStyleSheet("border:none; background:transparent;")
         lay.addWidget(logo_pix)
 
         title_box = QVBoxLayout()
         title_box.setContentsMargins(0, 0, 0, 0)
-        title_box.setSpacing(2)
+        title_box.setSpacing(1)
         logo = QLabel(f"NetSonar {get_app_version()}")
         logo.setStyleSheet(
-            f"font-size:18px; font-weight:750; color:{C['text']}; "
+            f"font-size:16px; font-weight:700; color:{C['text']}; "
             f"font-family:'Segoe UI Variable Display','Segoe UI',sans-serif; letter-spacing:0.02em; border:none;"
         )
         subtitle = QLabel(t("NETWORK SECURITY OPERATIONS"))
-        subtitle.setStyleSheet(f"color:{C['text3']}; font-size:11px; border:none;")
+        subtitle.setStyleSheet(
+            f"color:{C['text3']}; font-size:10px; font-family:'Cascadia Mono',monospace; border:none;"
+        )
         title_box.addWidget(logo)
         title_box.addWidget(subtitle)
         lay.addLayout(title_box)
+
+        divider = QFrame()
+        divider.setFixedSize(1, 24)
+        divider.setStyleSheet(f"background:{C['border']}; border:none;")
+        lay.addWidget(divider)
 
         self._sensor_pill = StatusPill(t("● SENSÖR AKTİF"), "success")
         lay.addWidget(self._sensor_pill)
@@ -1313,13 +1320,11 @@ class MainWindow(QMainWindow):
 
     def _build_statusbar(self):
         bar = QFrame()
-        bar.setStyleSheet(
-            f"QFrame {{ background:{C['bg1']}; border:none; border-top:1px solid {C['border']}; }}"
-        )
-        bar.setMinimumHeight(30)
+        bar.setObjectName("statusBar")
+        bar.setFixedHeight(30)
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(16, 0, 16, 0)
-        lay.setSpacing(14)
+        lay.setSpacing(10)
 
         def sb_item(text, color=None):
             lbl = QLabel(text)
@@ -1328,18 +1333,27 @@ class MainWindow(QMainWindow):
             lbl.setStyleSheet(f"color:{col}; font-size:11px; font-family:'Cascadia Mono',monospace; border:none;")
             return lbl
 
+        def sb_sep():
+            sep = QLabel("·")
+            sep.setStyleSheet(f"color:{C['border2']}; font-size:11px; border:none;")
+            return sep
+
         self._status_label = sb_item(t("İzleme aktif"), C["success"])
         lay.addWidget(self._status_label)
+        lay.addWidget(sb_sep())
         self._sb_iface = sb_item(t("Arayüz: -"))
         lay.addWidget(self._sb_iface)
+        lay.addWidget(sb_sep())
         self._sb_ai = sb_item(t("AI: Gemini"))
         lay.addWidget(self._sb_ai)
+        lay.addWidget(sb_sep())
         self._sb_next = sb_item(t("Sonraki analiz: -"))
         lay.addWidget(self._sb_next)
         lay.addStretch()
         self._sb_db = sb_item(t("DB: -"))
         lay.addWidget(self._sb_db)
-        self._sb_time = sb_item(datetime.now().strftime("%d.%m.%Y %H:%M:%S"))
+        lay.addWidget(sb_sep())
+        self._sb_time = sb_item(datetime.now().strftime("%d.%m.%Y %H:%M:%S"), C["text3"])
         lay.addWidget(self._sb_time)
         return bar
 
@@ -2340,16 +2354,22 @@ class RulesTab(QWidget):
 
         # ── Segment (blocked / trusted IPs) ──
         seg_row = QHBoxLayout()
-        seg_row.setSpacing(6)
-        self._segment_blocked = AppButton(t("Engellenenler"), variant="ghost", size="md", checkable=True)
+        seg_row.setSpacing(0)
+        seg_frame = QFrame()
+        seg_frame.setProperty("role", "segmentGroup")
+        seg_inner = QHBoxLayout(seg_frame)
+        seg_inner.setContentsMargins(4, 4, 4, 4)
+        seg_inner.setSpacing(4)
+        self._segment_blocked = AppButton(t("Engellenenler"), variant="ghost", size="sm", checkable=True)
         self._segment_blocked.setProperty("segment", "true")
         self._segment_blocked.setChecked(True)
         self._segment_blocked.clicked.connect(lambda: self._set_view(self.VIEW_BLOCKED))
-        self._segment_trusted = AppButton(t("Güvenli IP'ler"), variant="ghost", size="md", checkable=True)
+        self._segment_trusted = AppButton(t("Güvenli IP'ler"), variant="ghost", size="sm", checkable=True)
         self._segment_trusted.setProperty("segment", "true")
         self._segment_trusted.clicked.connect(lambda: self._set_view(self.VIEW_TRUSTED))
-        seg_row.addWidget(self._segment_blocked)
-        seg_row.addWidget(self._segment_trusted)
+        seg_inner.addWidget(self._segment_blocked)
+        seg_inner.addWidget(self._segment_trusted)
+        seg_row.addWidget(seg_frame)
         seg_row.addStretch()
         root.addLayout(seg_row)
 
@@ -2740,8 +2760,8 @@ class KeysTab(QWidget):
             row = QFrame()
             row.setProperty("role", "feedRow")
             row_layout = QVBoxLayout(row)
-            row_layout.setContentsMargins(16, 10, 16, 10)
-            row_layout.setSpacing(8)
+            row_layout.setContentsMargins(18, 13, 18, 13)
+            row_layout.setSpacing(10)
 
             line = QHBoxLayout()
             line.setSpacing(10)
@@ -2755,7 +2775,7 @@ class KeysTab(QWidget):
             detail = QLabel(hint)
             detail.setStyleSheet(f"color:{C['text3']}; font-size:11px; border:none;")
             line.addWidget(detail, 1)
-            manage = AppButton(t("Yönet"), variant="ghost", size="sm")
+            manage = AppButton(t("Yönet"), variant="secondary", size="sm")
             manage.setCheckable(True)
             line.addWidget(manage)
             row_layout.addLayout(line)
@@ -2974,7 +2994,15 @@ class SettingsTab(QWidget):
 
         root.addLayout(shell, 1)
 
+        footer_sep = QFrame()
+        footer_sep.setFixedHeight(1)
+        footer_sep.setStyleSheet(f"background:{C['border']}; border:none;")
+        root.addSpacing(12)
+        root.addWidget(footer_sep)
+        root.addSpacing(12)
+
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
         btn_row.addStretch()
         reset_btn = AppButton(t("Varsayılanlar"), icon="reset", variant="ghost", size="md")
         reset_btn.clicked.connect(self._reset_defaults)
@@ -2989,7 +3017,7 @@ class SettingsTab(QWidget):
 
     def _section_page(self, title, subtitle):
         page = QWidget()
-        page.setStyleSheet("background:transparent;")
+        page.setObjectName("transparentPane")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)

@@ -7,7 +7,7 @@ import os
 from typing import Iterable
 
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QPainter
+from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -27,8 +27,8 @@ from ui_theme import C, THEME
 log = logging.getLogger("NetSonar.UI")
 
 
-BUTTON_HEIGHTS = {"sm": 32, "md": 40, "lg": 48}
-BUTTON_ICON_SIZES = {"sm": 14, "md": 17, "lg": 20}
+BUTTON_HEIGHTS = {"sm": 32, "md": 38, "lg": 44}
+BUTTON_ICON_SIZES = {"sm": 14, "md": 16, "lg": 18}
 BUTTON_VARIANTS = {"primary", "secondary", "ghost", "success", "danger"}
 
 
@@ -108,10 +108,10 @@ class AppButton(QPushButton):
 
     def _install_glow(self) -> None:
         self._glow = QGraphicsDropShadowEffect(self)
-        self._glow.setBlurRadius(11.0)
+        self._glow.setBlurRadius(10.0)
         self._glow.setOffset(0, 2)
         glow_color = QColor(C["accent"])
-        glow_color.setAlpha(68)
+        glow_color.setAlpha(60)
         self._glow.setColor(glow_color)
         self.setGraphicsEffect(self._glow)
 
@@ -128,11 +128,11 @@ class AppButton(QPushButton):
         self._glow_animation.start()
 
     def enterEvent(self, event) -> None:  # noqa: N802 - Qt API
-        self._animate_glow(22.0)
+        self._animate_glow(20.0)
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802 - Qt API
-        self._animate_glow(11.0)
+        self._animate_glow(10.0)
         super().leaveEvent(event)
 
     def set_busy(self, busy: bool) -> None:
@@ -157,20 +157,27 @@ class AppButton(QPushButton):
 
 
 class StatusPill(QLabel):
-    """Compact semantic status badge."""
+    """Compact semantic status badge that always fits its dynamic text."""
 
     def __init__(self, text: str, status: str = "accent", parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setProperty("role", "statusPill")
         self.setProperty("status", status)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt API
+        super().setText(text)
+        self.adjustSize()
+        self.updateGeometry()
 
     def set_status(self, status: str, text: str | None = None) -> None:
         self.setProperty("status", status)
         if text is not None:
-            self.setText(text)
+            super().setText(text)
         _repolish(self)
+        self.adjustSize()
+        self.updateGeometry()
 
 
 class PageHeader(QFrame):
@@ -186,12 +193,12 @@ class PageHeader(QFrame):
         super().__init__(parent)
         self.setProperty("role", "pageHeader")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 2)
+        layout.setContentsMargins(0, 0, 0, 4)
         layout.setSpacing(16)
 
         copy = QVBoxLayout()
         copy.setContentsMargins(0, 0, 0, 0)
-        copy.setSpacing(2)
+        copy.setSpacing(3)
         if eyebrow:
             eyebrow_label = QLabel(eyebrow)
             eyebrow_label.setProperty("role", "eyebrow")
@@ -208,7 +215,8 @@ class PageHeader(QFrame):
 
         self.actions = QHBoxLayout()
         self.actions.setContentsMargins(0, 0, 0, 0)
-        self.actions.setSpacing(8)
+        self.actions.setSpacing(10)
+        self.actions.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(self.actions)
 
     def add_action(self, widget: QWidget) -> QWidget:
@@ -221,8 +229,8 @@ class _CardHeader(QFrame):
         super().__init__(parent)
         self.setProperty("role", "cardHeader")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 10, 12, 10)
-        layout.setSpacing(9)
+        layout.setContentsMargins(16, 10, 14, 10)
+        layout.setSpacing(10)
         title_label = QLabel(title)
         title_label.setProperty("role", "cardTitle")
         layout.addWidget(title_label)
@@ -250,7 +258,7 @@ class SurfaceCard(QFrame):
         self._body = QWidget(self)
         self._body.setObjectName("cardBody")
         self._body_layout = QVBoxLayout(self._body)
-        self._body_layout.setContentsMargins(14, 14, 14, 14)
+        self._body_layout.setContentsMargins(16, 14, 16, 14)
         self._body_layout.setSpacing(10)
         outer.addWidget(self._body, 1)
 
@@ -280,29 +288,47 @@ class MetricCard(QFrame):
         tone = self._TONE_MAP.get(variant, variant)
         self.setProperty("role", "metricCard")
         self.setProperty("tone", tone)
-        self.setMinimumHeight(108)
+        self.setMinimumHeight(104)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 13, 16, 13)
-        layout.setSpacing(3)
+        layout.setContentsMargins(18, 14, 16, 14)
+        layout.setSpacing(4)
+
         top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)
         self._value = QLabel(str(value))
         self._value.setProperty("role", "metricValue")
         top.addWidget(self._value)
         top.addStretch()
+
         resolved_icon = load_icon(icon)
         if not resolved_icon.isNull():
+            icon_box = QFrame()
+            icon_box.setProperty("role", "metricIcon")
+            icon_box.setProperty("tone", tone)
+            icon_box.setFixedSize(34, 34)
+            icon_lay = QHBoxLayout(icon_box)
+            icon_lay.setContentsMargins(0, 0, 0, 0)
             icon_label = QLabel()
-            icon_label.setPixmap(resolved_icon.pixmap(22, 22))
-            top.addWidget(icon_label)
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon_label.setPixmap(resolved_icon.pixmap(18, 18))
+            icon_lay.addWidget(icon_label)
+            top.addWidget(icon_box)
         layout.addLayout(top)
+
+        meta = QHBoxLayout()
+        meta.setContentsMargins(0, 2, 0, 0)
+        meta.setSpacing(8)
         label_widget = QLabel(label)
         label_widget.setProperty("role", "metricLabel")
-        layout.addWidget(label_widget)
+        meta.addWidget(label_widget)
+        meta.addStretch()
         subtitle_widget = QLabel(subtitle)
         subtitle_widget.setProperty("role", "metricSubtitle")
         subtitle_widget.setVisible(bool(subtitle))
-        layout.addWidget(subtitle_widget)
+        meta.addWidget(subtitle_widget)
+        layout.addLayout(meta)
 
     def set_value(self, value) -> None:
         self._value.setText(str(value))
@@ -320,15 +346,15 @@ class NavigationRail(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setProperty("role", "navigationRail")
-        self.setFixedWidth(224)
+        self.setFixedWidth(208)
         self._current_row = -1
         self._buttons: list[QToolButton] = []
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._group.idClicked.connect(self.setCurrentRow)
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(12, 18, 12, 14)
-        self._layout.setSpacing(5)
+        self._layout.setContentsMargins(10, 14, 10, 14)
+        self._layout.setSpacing(4)
         self._layout.addStretch(1)
         if items:
             for text, icon, tooltip in items:
@@ -343,7 +369,7 @@ class NavigationRail(QFrame):
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        button.setIconSize(QSize(18, 18))
+        button.setIconSize(QSize(17, 17))
         resolved_icon = load_icon(icon)
         if not resolved_icon.isNull():
             button.setIcon(resolved_icon)
@@ -386,14 +412,14 @@ class SubNav(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setProperty("role", "subNavRail")
-        self.setFixedWidth(190)
+        self.setFixedWidth(188)
         self._current_row = -1
         self._buttons: list[QToolButton] = []
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._group.idClicked.connect(self.setCurrentRow)
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(10, 12, 10, 12)
+        self._layout.setContentsMargins(8, 10, 8, 10)
         self._layout.setSpacing(4)
         self._layout.addStretch(1)
         if items:
@@ -409,7 +435,7 @@ class SubNav(QFrame):
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        button.setIconSize(QSize(16, 16))
+        button.setIconSize(QSize(15, 15))
         resolved_icon = load_icon(icon)
         if not resolved_icon.isNull():
             button.setIcon(resolved_icon)
@@ -454,8 +480,8 @@ class EmptyState(QFrame):
         super().__init__(parent)
         self.setProperty("role", "emptyState")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 30, 24, 30)
-        layout.setSpacing(8)
+        layout.setContentsMargins(32, 36, 32, 36)
+        layout.setSpacing(10)
         layout.addStretch(1)
 
         self.title_label = QLabel(title)
@@ -466,12 +492,14 @@ class EmptyState(QFrame):
         self.body_label = QLabel(body)
         self.body_label.setProperty("role", "emptyBody")
         self.body_label.setWordWrap(True)
+        self.body_label.setMaximumWidth(460)
         self.body_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.body_label.setVisible(bool(body))
-        layout.addWidget(self.body_label)
+        layout.addWidget(self.body_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
         self.action_button: AppButton | None = None
         if action_text:
+            layout.addSpacing(4)
             self.action_button = AppButton(
                 action_text, icon=action_icon, variant="primary", size="md"
             )
@@ -493,14 +521,14 @@ class DetailStrip(QFrame):
         super().__init__(parent)
         self.setProperty("role", "detailStrip")
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(14, 10, 14, 10)
-        self._layout.setSpacing(20)
+        self._layout.setContentsMargins(16, 12, 16, 12)
+        self._layout.setSpacing(22)
         self._fields: dict[str, QLabel] = {}
 
     def add_field(self, key: str, value: str = "—") -> QLabel:
         box = QVBoxLayout()
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(1)
+        box.setSpacing(2)
         key_label = QLabel(key)
         key_label.setProperty("role", "detailKey")
         value_label = QLabel(str(value) if value not in (None, "") else "—")
@@ -533,7 +561,7 @@ class MiniBarChart(QFrame):
         super().__init__(parent)
         self._data = [float(v) for v in (data or [])]
         self._color = color or C["accent"]
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(104)
         self.setStyleSheet("background:transparent; border:none;")
 
     def set_data(self, data) -> None:
@@ -542,26 +570,55 @@ class MiniBarChart(QFrame):
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
         try:
-            if not self._data:
-                return
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             width, height = self.width(), self.height()
-            if width <= 2 or height <= 4:
+            if width <= 4 or height <= 16:
                 return
-            baseline = height - 14
-            peak = max(self._data) or 1.0
-            count = len(self._data)
-            gap = 3
-            bar_width = max(2.0, (width - gap * (count - 1)) / count)
+            baseline = height - 10
+            top_pad = 8
+
+            # Subtle horizontal reference gridlines
+            grid_color = QColor(C["border"])
+            grid_color.setAlpha(135)
+            painter.setPen(QPen(grid_color, 1, Qt.PenStyle.DashLine))
+            for frac in (0.25, 0.55, 0.85):
+                y = int(top_pad + (baseline - top_pad) * frac)
+                painter.drawLine(0, y, width, y)
+
+            # Baseline rule
             painter.setPen(Qt.PenStyle.NoPen)
-            for index, value in enumerate(self._data):
-                bar_height = max(2.0, (value / peak) * (baseline - 6))
-                rect = QRectF(index * (bar_width + gap), baseline - bar_height, bar_width, bar_height)
-                painter.setBrush(QColor(self._color))
-                painter.drawRoundedRect(rect, 2.0, 2.0)
             painter.setBrush(QColor(C["border2"]))
             painter.drawRect(QRectF(0, baseline, width, 1))
+
+            if not self._data:
+                # Faint placeholder ticks so empty state feels structured
+                slots = 12
+                gap = 6
+                bar_w = max(4.0, (width - gap * (slots - 1)) / slots)
+                placeholder = QColor(C["bg3"])
+                painter.setBrush(placeholder)
+                for idx in range(slots):
+                    rect = QRectF(idx * (bar_w + gap), baseline - 4, bar_w, 3)
+                    painter.drawRoundedRect(rect, 1.5, 1.5)
+                return
+
+            peak = max(self._data) or 1.0
+            count = len(self._data)
+            gap = 5
+            bar_width = max(3.0, (width - gap * (count - 1)) / count)
+            top_color = QColor(self._color)
+            bottom_color = QColor(C["accent2"])
+
+            for index, value in enumerate(self._data):
+                bar_height = max(3.0, (value / peak) * (baseline - top_pad))
+                y = baseline - bar_height
+                rect = QRectF(index * (bar_width + gap), y, bar_width, bar_height)
+                grad = QLinearGradient(rect.left(), rect.top(), rect.left(), rect.bottom())
+                grad.setColorAt(0.0, top_color)
+                grad.setColorAt(1.0, bottom_color)
+                painter.setBrush(grad)
+                painter.drawRoundedRect(rect, 3.0, 3.0)
         except Exception:  # pragma: no cover - painting must never kill the process
             log.exception("MiniBarChart.paintEvent failed")
 
@@ -580,13 +637,13 @@ class FeedRow(QFrame):
         super().__init__(parent)
         self.setProperty("role", "feedRow")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(2, 7, 2, 7)
-        layout.setSpacing(9)
+        layout.setContentsMargins(4, 8, 4, 8)
+        layout.setSpacing(10)
 
         dot = QLabel()
-        dot.setFixedSize(8, 8)
+        dot.setFixedSize(7, 7)
         dot.setStyleSheet(
-            f"background:{self._TONES.get(tone, C['accent'])}; border-radius:4px; border:none;"
+            f"background:{self._TONES.get(tone, C['accent'])}; border-radius:3px; border:none;"
         )
         layout.addWidget(dot)
 
@@ -609,10 +666,10 @@ class RatioBar(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(12)
 
         name = QLabel(label)
-        name.setMinimumWidth(132)
+        name.setMinimumWidth(136)
         name.setStyleSheet(
             f"color:{C['text']}; font-family:'Cascadia Mono','Consolas',monospace; font-size:12px; border:none;"
         )
@@ -627,10 +684,10 @@ class RatioBar(QWidget):
         layout.addWidget(bar, 1)
 
         amount = QLabel(value_text)
-        amount.setMinimumWidth(74)
+        amount.setMinimumWidth(76)
         amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         amount.setStyleSheet(
-            f"color:{C['accent']}; font-family:'Cascadia Mono','Consolas',monospace; font-size:12px; border:none;"
+            f"color:{C['accent']}; font-family:'Cascadia Mono','Consolas',monospace; font-size:12px; font-weight:600; border:none;"
         )
         layout.addWidget(amount)
 
