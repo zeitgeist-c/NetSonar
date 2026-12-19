@@ -11,7 +11,10 @@ from pathlib import Path
 from config import user_data_path
 
 LOG_DIR = Path(user_data_path("netsonar_data", "logs"))
-LOG_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
 
 LOG_FILE = LOG_DIR / "netsonar.log"
 MAX_LOG_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -37,16 +40,20 @@ def setup_logging(name: str = "NetSonar") -> logging.Logger:
     console.setFormatter(formatter)
     logger.addHandler(console)
     
-    # File handler (DEBUG and above, with rotation)
-    file_handler = logging.handlers.RotatingFileHandler(
-        LOG_FILE,
-        maxBytes=MAX_LOG_SIZE,
-        backupCount=LOG_BACKUP_COUNT,
-        encoding="utf-8",
-    )
-    file_handler.setLevel(logging.DEBUG)
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
+    # File handler (DEBUG and above, with rotation); falls back to console if read-only
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.handlers.RotatingFileHandler(
+            LOG_FILE,
+            maxBytes=MAX_LOG_SIZE,
+            backupCount=LOG_BACKUP_COUNT,
+            encoding="utf-8",
+        )
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
+    except OSError as exc:
+        logger.warning("Log file unavailable (%s); continuing with console logging.", exc)
     
     return logger
 

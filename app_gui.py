@@ -12,7 +12,7 @@ import logging
 import threading
 from datetime import datetime
 from pathlib import Path
-from config import get_app_version, app_path, SUSPICIOUS_PORTS
+from config import get_app_version, app_path, user_data_path, SUSPICIOUS_PORTS
 from update import is_newer as update_is_newer
 import config as _config
 from ui_theme import C as PREMIUM_C, STYLESHEET as PREMIUM_STYLESHEET
@@ -50,27 +50,6 @@ from PyQt6.QtGui import (
     QIcon, QColor, QPixmap, QPainter, QAction, QBrush,
     QPen,
 )
-
-# ─── Renk Paleti (Cyber-Noir SOC) ─────────────────────────────────────
-C = {
-    "bg":        "#090E1A",
-    "bg1":       "#0E1627",
-    "bg2":       "#131E31",
-    "bg3":       "#19263B",
-    "border":    "#2A3B55",
-    "border2":   "#3A506E",
-    "accent":    "#38BDF8",
-    "accent2":   "#087EA4",
-    "teal":      "#00ffb8",
-    "danger":    "#ff3b5c",
-    "warning":   "#ffb740",
-    "success":   "#00e676",
-    "purple":    "#a855f7",
-    "text":      "#F4F8FF",
-    "text2":     "#C2CEE0",
-    "text3":     "#91A4BE",
-    "mono":      "Cascadia Mono",
-}
 
 # New components and legacy screens share the same central colour dictionary.
 C = PREMIUM_C
@@ -686,7 +665,16 @@ class AnalysisTab(QWidget):
             t("Son risk değerlendirmesini inceleyin, şüpheli akışları yönetin ve rapor geçmişine erişin."),
             t("NETSONAR / AI ANALİST"),
         )
-        page_header.add_action(StatusPill(t("GEMINI ÇEVRİMİÇİ"), "accent"))
+        try:
+            import config as _cfg_mod
+            has_gemini = bool(getattr(_cfg_mod, "GEMINI_API_KEYS", None) or getattr(_cfg_mod, "GEMINI_API_KEY", ""))
+        except Exception:
+            has_gemini = False
+        self._provider_pill = StatusPill(
+            t("GEMINI ÇEVRİMİÇİ") if has_gemini else t("0 ANAHTAR"),
+            "accent" if has_gemini else "warning",
+        )
+        page_header.add_action(self._provider_pill)
         self.analyze_button = AppButton(t("Analizi Başlat"), icon="scan", variant="primary", size="lg")
         self.analyze_button.clicked.connect(self.request_analyze.emit)
         page_header.add_action(self.analyze_button)
@@ -774,6 +762,7 @@ class AnalysisTab(QWidget):
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         self._susp_table.setMinimumHeight(190)
+        self._susp_table.verticalHeader().setDefaultSectionSize(40)
         self._susp_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         susp_body.addWidget(self._susp_table)
         wsl.addWidget(susp_card, 2)
@@ -822,7 +811,7 @@ class AnalysisTab(QWidget):
         splitter.addWidget(hist_card)
         splitter.setSizes([840, 360])
         lay.addWidget(splitter, 1)
-        root.addWidget(content, 1)
+        root.addWidget(_wrap_scroll(content), 1)
 
     def _set_report_empty_state(self, message):
         self._report_browser.setHtml(
@@ -867,7 +856,7 @@ class AnalysisTab(QWidget):
         elif score < 8:
             color, score_txt, level, _ = C["danger"], f"{score:.1f}", t("Yüksek risk"), "⚠"
         else:
-            color, score_txt, level, _ = "#ff1744", f"{score:.1f}", t("Kritik risk"), "⚠"
+            color, score_txt, level, _ = C["danger"], f"{score:.1f}", t("Kritik risk"), "⚠"
 
         self._risk_score.setText(score_txt)
         self._risk_score.setStyleSheet(
@@ -1035,6 +1024,8 @@ class AnalysisTab(QWidget):
                 self._display_report(parsed_content, provider=latest.get("provider", ""))
             except Exception as e:
                 log.error("Could not show report: %s", e)
+        else:
+            self._risk_time.setText(t("Henüz analiz yapılmadı"))
 
     def _show_history_report(self, row, _column):
         if row < 0 or row >= len(getattr(self, "_history_reports", [])):
@@ -1075,7 +1066,7 @@ class MainWindow(QMainWindow):
         self.engine    = engine
         self.scheduler = scheduler
         self.setWindowTitle(t("NetSonar {version} — AI Ağ İzleyici", version=get_app_version()))
-        self.setMinimumSize(1280, 760)
+        self.setMinimumSize(1024, 660)
         self.resize(1280, 800)
         self.setStyleSheet(STYLESHEET)
         self._analysis_buttons = []
@@ -1122,11 +1113,12 @@ class MainWindow(QMainWindow):
             except (IndexError, AttributeError):
                 pass
         try:
-            self._sensor_pill.setText(t("● SENSÖR AKTİF"))
+            self._sync_health_indicators()
         except AttributeError:
             pass
+        if getattr(self, "_portable_pill", None) is not None:
+            self._portable_pill.setText(t("TAŞINABİLİR"))
         try:
-            self._status_label.setText(t("İzleme aktif"))
             self._refresh_statusbar()
         except AttributeError:
             pass
@@ -1265,7 +1257,7 @@ class MainWindow(QMainWindow):
         logo = QLabel(f"NetSonar {get_app_version()}")
         logo.setStyleSheet(
             f"font-size:16px; font-weight:700; color:{C['text']}; "
-            f"font-family:'Segoe UI Variable Display','Segoe UI',sans-serif; letter-spacing:0.02em; border:none;"
+            f"font-family:'Segoe UI Variable Display','Segoe UI',sans-serif; letter-spacing:1px; border:none;"
         )
         subtitle = QLabel(t("NETWORK SECURITY OPERATIONS"))
         subtitle.setStyleSheet(
@@ -1280,8 +1272,14 @@ class MainWindow(QMainWindow):
         divider.setStyleSheet(f"background:{C['border']}; border:none;")
         lay.addWidget(divider)
 
-        self._sensor_pill = StatusPill(t("● SENSÖR AKTİF"), "success")
+        self._sensor_pill = StatusPill(t("● YAKALAMA KAPALI"), "danger")
         lay.addWidget(self._sensor_pill)
+
+        if _config.is_portable():
+            self._portable_pill = StatusPill(t("TAŞINABİLİR"), "accent")
+            lay.addWidget(self._portable_pill)
+        else:
+            self._portable_pill = None
 
         self._analysis_progress = AnalysisProgressWidget()
         lay.addWidget(self._analysis_progress)
@@ -1338,7 +1336,7 @@ class MainWindow(QMainWindow):
             sep.setStyleSheet(f"color:{C['border2']}; font-size:11px; border:none;")
             return sep
 
-        self._status_label = sb_item(t("İzleme aktif"), C["success"])
+        self._status_label = sb_item(t("● YAKALAMA KAPALI"), C["danger"])
         lay.addWidget(self._status_label)
         lay.addWidget(sb_sep())
         self._sb_iface = sb_item(t("Arayüz: -"))
@@ -1433,6 +1431,20 @@ class MainWindow(QMainWindow):
         """Refine page switching with a short opacity transition."""
         if QApplication.platformName().lower() == "offscreen":
             return
+        prev_anim = getattr(self, "_page_animation", None)
+        if prev_anim is not None:
+            try:
+                prev_anim.stop()
+            except RuntimeError:
+                pass
+            prev_target = getattr(self, "_page_animation_target", None)
+            if prev_target is not None:
+                try:
+                    prev_target.setGraphicsEffect(None)
+                except RuntimeError:
+                    pass
+            self._page_animation = None
+            self._page_animation_target = None
         page = self._tabs.currentWidget()
         if page is None:
             return
@@ -1443,10 +1455,43 @@ class MainWindow(QMainWindow):
         animation.setStartValue(0.78)
         animation.setEndValue(1.0)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        animation.finished.connect(lambda target=page: target.setGraphicsEffect(None))
+        self._page_animation_target = page
+
+        def _cleanup(target=page, anim=animation):
+            try:
+                if getattr(self, "_page_animation", None) is anim:
+                    target.setGraphicsEffect(None)
+                    self._page_animation = None
+                    self._page_animation_target = None
+            except RuntimeError:
+                pass
+
+        animation.finished.connect(_cleanup)
         self._page_animation = animation
         animation.start()
 
+    def _sync_health_indicators(self, health=None):
+        """Keep topbar sensor pill and statusbar label aligned with real capture health."""
+        if health is None:
+            try:
+                health = self.engine.health_snapshot() if hasattr(self.engine, "health_snapshot") else None
+            except Exception:
+                health = None
+        state = getattr(health, "state", "stopped") if health is not None else "stopped"
+        mapping = {
+            "active": ("success", t("● YAKALAMA AKTİF"), C["success"]),
+            "partial": ("warning", t("● YAKALAMA KISMİ"), C["warning"]),
+            "error": ("danger", t("● YAKALAMA HATASI"), C["danger"]),
+            "stopped": ("danger", t("● YAKALAMA KAPALI"), C["danger"]),
+        }
+        pill_status, pill_text, color = mapping.get(state, mapping["stopped"])
+        if hasattr(self, "_sensor_pill"):
+            self._sensor_pill.set_status(pill_status, pill_text)
+        if hasattr(self, "_status_label"):
+            self._status_label.setText(pill_text)
+            self._status_label.setStyleSheet(
+                f"color:{color}; font-size:11px; font-family:'Cascadia Mono',monospace; border:none;"
+            )
 
     def _refresh_statusbar(self):
         """Update the status-bar fields with live capture/scheduler/DB state."""
@@ -1454,6 +1499,7 @@ class MainWindow(QMainWindow):
             health = self.engine.health_snapshot() if hasattr(self.engine, "health_snapshot") else None
         except Exception:
             health = None
+        self._sync_health_indicators(health)
         if health is None or health.state == "stopped":
             iface_txt = t("Arayüz: kapalı")
         else:
@@ -1599,7 +1645,10 @@ class MainWindow(QMainWindow):
                 api_hint = (
                     t("Lütfen Ayarlar'dan API anahtarınızı ve kotanızı kontrol edin.")
                     if "HTTP" in error_msg or "Gemini" in error_msg or "API" in error_msg
-                    else t("Ayrıntılar için netsonar_data/logs/netsonar_err.log dosyasını kontrol edin.")
+                    else t("Ayrıntılar için netsonar_data/logs/netsonar_err.log dosyasını kontrol edin.").replace(
+                        "netsonar_data/logs/netsonar_err.log",
+                        user_data_path("netsonar_data", "logs", "netsonar.log"),
+                    )
                 )
                 QMessageBox.warning(
                     self, t("Analiz Hatası"),
@@ -1612,7 +1661,7 @@ class MainWindow(QMainWindow):
                     f"color:{C['success']}; font-size:11px; font-family:'Cascadia Mono',monospace; border:none;"
                 )
 
-            QTimer.singleShot(5000, lambda: self._status_label.setText(t("● İzleme aktif")))
+            QTimer.singleShot(5000, self._sync_health_indicators)
 
         def failed(message):
             done({
@@ -1804,6 +1853,12 @@ class MainWindow(QMainWindow):
     def _update_install(self):
         info = self._settings_tab._update_info if self._settings_tab else None
         if info is None or not self._updates_possible():
+            return
+        if _config.is_portable():
+            page_url = str(getattr(info, "page_url", "") or "").strip()
+            if page_url:
+                from PyQt6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl(page_url))
             return
         # Is the installed version already current? Installing it again would loop.
         current = get_app_version().lstrip("v")
@@ -2059,13 +2114,18 @@ class DataTab(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
-        self.table.setColumnWidth(0, 88)
-        self.table.setColumnWidth(1, 70)
-        self.table.setColumnWidth(3, 58)
-        self.table.setColumnWidth(4, 58)
-        self.table.setColumnWidth(5, 82)
+        self.table.setColumnWidth(0, 96)
+        self.table.setColumnWidth(1, 76)
+        self.table.setColumnWidth(3, 68)
+        self.table.setColumnWidth(4, 72)
+        self.table.setColumnWidth(5, 92)
         self.table.itemSelectionChanged.connect(self._on_row_selected)
         root.addWidget(self.table, 1)
 
@@ -2402,6 +2462,9 @@ class RulesTab(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().setDefaultSectionSize(40)
         root.addWidget(self.table, 1)
 
         self._empty_state = EmptyState(
@@ -2429,7 +2492,7 @@ class RulesTab(QWidget):
                 t("ve otomatik engellemeden hariç tutulur."),
             )
         else:
-            self.table.setHorizontalHeaderLabels([t("IP ADRESİ"), "SEBEP", t("TARİH"), t("EYLEM")])
+            self.table.setHorizontalHeaderLabels([t("IP ADRESİ"), t("SEBEP / AÇIKLAMA"), t("TARİH"), t("EYLEM")])
             self._stats_lbl.set_status("danger", t("0 ENGEL"))
             self._empty_state.set_message(
                 t("Engellenen IP yok"),
@@ -2730,7 +2793,10 @@ class KeysTab(QWidget):
 
     # ── Kurulum ───────────────────────────────────────────────────────
     def _setup_ui(self):
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        content = QWidget()
+        root = QVBoxLayout(content)
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(14)
 
@@ -2820,6 +2886,7 @@ class KeysTab(QWidget):
         usage_body.addWidget(self._usage_note)
         root.addWidget(usage_card)
         root.addStretch(1)
+        outer.addWidget(_wrap_scroll(content), 1)
 
     # ── Veri ──────────────────────────────────────────────────────────
     def _toggle_provider(self, key, manager, button, visible):
@@ -3057,6 +3124,14 @@ class SettingsTab(QWidget):
 
         self._autostart_cb, self._tray_cb = build_settings_widgets(
             self._autostart_controller, self._tray_option)
+        if _config.is_portable():
+            self._autostart_cb.blockSignals(True)
+            self._autostart_cb.setChecked(False)
+            self._autostart_cb.blockSignals(False)
+            self._autostart_cb.setEnabled(False)
+            self._autostart_cb.setToolTip(
+                t("Taşınabilir modda Windows kayıt defterine başlangıç kaydı eklenmez.")
+            )
         for widget in (self._autostart_cb, self._tray_cb):
             card = NeoCard()
             card.body_layout().setContentsMargins(16, 12, 16, 12)
@@ -3123,6 +3198,7 @@ class SettingsTab(QWidget):
         timing_fl.addRow("", self._auto_analysis_cb)
 
         self._interval_combo = QComboBox()
+        self._interval_combo.setMinimumHeight(38)
         self._interval_combo.addItems([
             t("Her 15 dakikada bir"),
             t("Her 30 dakikada bir"),
@@ -3150,11 +3226,13 @@ class SettingsTab(QWidget):
         form.addRow("", self._auto_block_cb)
 
         self._min_risk_combo = QComboBox()
+        self._min_risk_combo.setMinimumHeight(38)
         self._min_risk_combo.addItems(["5.0", "6.0", "7.0", "8.0", "9.0"])
         self._min_risk_combo.setCurrentIndex(2)
         form.addRow(t("Min risk skoru:"), self._min_risk_combo)
 
         self._traffic_threshold = QSpinBox()
+        self._traffic_threshold.setMinimumHeight(38)
         self._traffic_threshold.setRange(1, 10240)
         self._traffic_threshold.setSuffix(t(" MB / uzak IP / dakika"))
         self._traffic_threshold.setValue(50)
@@ -3247,12 +3325,18 @@ class SettingsTab(QWidget):
         self._auto_block_cb.setChecked(s.get("AUTO_BLOCK_ENABLED", False))
         # Autostart state is read from the registry (the controller manages
         # its own source); the tray preference lives in the settings file.
-        controller = getattr(self, "_autostart_controller", None)
-        if controller is not None:
-            self._autostart_cb.setChecked(controller.is_enabled())
+        if _config.is_portable():
+            self._autostart_cb.blockSignals(True)
+            self._autostart_cb.setChecked(False)
+            self._autostart_cb.blockSignals(False)
+            self._autostart_cb.setEnabled(False)
         else:
-            from autostart import is_autostart_enabled
-            self._autostart_cb.setChecked(is_autostart_enabled())
+            controller = getattr(self, "_autostart_controller", None)
+            if controller is not None:
+                self._autostart_cb.setChecked(controller.is_enabled())
+            else:
+                from autostart import is_autostart_enabled
+                self._autostart_cb.setChecked(is_autostart_enabled())
         self._tray_cb.setChecked(s.get("MINIMIZE_TO_TRAY", True))
 
         idx = self._min_risk_combo.findText(str(s.get("AUTO_BLOCK_MIN_RISK_SCORE", 7.0)))
@@ -3290,9 +3374,21 @@ class SettingsTab(QWidget):
     # ── Update interface ─────────────────────────────────────────────
     def show_update_current(self):
         self._update_info = None
-        self._update_status.setText(
-            t("Kurulu sürüm: {version}. ", version=get_app_version()) +
-            t("Yeni sürümler günde bir kez sessizce denetlenir."))
+        if _config.is_portable():
+            base_text = t(
+                "Taşınabilir sürüm: {version} · Veri klasörü: {path}",
+                version=get_app_version(),
+                path=user_data_path(),
+            )
+            self._update_status.setText(
+                base_text + ". " + t("Yeni sürümler günde bir kez sessizce denetlenir.")
+            )
+            self._update_install_btn.setText(t("Sürüm Sayfasını Aç"))
+        else:
+            self._update_status.setText(
+                t("Kurulu sürüm: {version}. ", version=get_app_version()) +
+                t("Yeni sürümler günde bir kez sessizce denetlenir."))
+            self._update_install_btn.setText(t("Kurulumu Başlat"))
         self._update_status.setStyleSheet(f"color:{C['text3']}; font-size:12px;")
         self._update_check_btn.setEnabled(True)
         self._update_install_btn.setVisible(False)
@@ -3333,6 +3429,9 @@ class SettingsTab(QWidget):
             t("(kurulu: {version}). İndirip kurabilirsiniz.", version=get_app_version()))
         self._update_status.setStyleSheet(f"color:{C['accent']}; font-size:12px;")
         self._update_check_btn.setEnabled(True)
+        self._update_install_btn.setText(
+            t("Sürüm Sayfasını Aç") if _config.is_portable() else t("Kurulumu Başlat")
+        )
         self._update_install_btn.setVisible(True)
         self._update_cancel_btn.setVisible(False)
         self._update_progress.setVisible(False)

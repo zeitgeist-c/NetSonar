@@ -159,3 +159,51 @@ def test_every_catalogue_call_has_a_translation(path):
             if key not in i18n.TABLES[code]:
                 missing.setdefault(key, []).append(code)
     assert not missing, {key: codes for key, codes in list(missing.items())[:5]}
+
+
+def test_no_duplicate_key_inside_one_catalogue_dict():
+    """A repeated key in one dict literal silently discards the first value."""
+    from pathlib import Path
+
+    tree = ast.parse(Path("i18n_strings_tables.py").read_text(encoding="utf-8"))
+    dupes = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            seen = {}
+            for key in node.keys:
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    if key.value in seen:
+                        dupes.append((node.lineno, key.value))
+                    else:
+                        seen[key.value] = True
+    assert not dupes, dupes
+
+
+def test_no_shadowed_key_across_merged_catalogue_parts():
+    """Parts merged with dict.update must be disjoint; later parts win silently."""
+    import i18n_strings_tables as tables
+
+    parts = {
+        "en": (tables.EN, tables.EN_EXTRA),
+        "de": (tables.DE1, tables.DE2, tables.DE3, tables.DE4),
+        "es": (tables.ES1, tables.ES2, tables.ES3, tables.ES4),
+        "fr": (tables.FR1, tables.FR2, tables.FR3, tables.FR4),
+        "it": (tables.IT1, tables.IT2, tables.IT3, tables.IT4),
+        "pt-BR": (tables.PB1, tables.PB2, tables.PB3, tables.PB4),
+        "ru": (tables.RU1, tables.RU2, tables.RU3, tables.RU4),
+        "pl": (tables.PL1, tables.PL2, tables.PL3, tables.PL4),
+        "nl": (tables.NL1, tables.NL2, tables.NL3, tables.NL4),
+        "zh-CN": (tables.ZH1, tables.ZH2, tables.ZH3, tables.ZH4),
+        "ja": (tables.JA1, tables.JA2, tables.JA3, tables.JA4),
+        "ko": (tables.KO1, tables.KO2, tables.KO3, tables.KO4),
+    }
+    shadowed = []
+    for code, dicts in parts.items():
+        seen = {}
+        for index, part in enumerate(dicts):
+            for key in part:
+                if key in seen:
+                    shadowed.append((code, key, seen[key], index))
+                else:
+                    seen[key] = index
+    assert not shadowed, shadowed

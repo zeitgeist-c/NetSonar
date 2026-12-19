@@ -13,7 +13,16 @@ Windows desktop clarity.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
+
+from config import app_path
+
+
+def _icon_url(filename: str) -> str:
+    """Return a QSS-safe forward-slash path for a bundled SVG icon."""
+    path = Path(app_path("assets", "icons", filename))
+    return f'url("{path.as_posix()}")' if path.exists() else "none"
 
 
 COLORS: dict[str, str] = {
@@ -33,7 +42,7 @@ COLORS: dict[str, str] = {
     "purple": "#A78BFA",
     "text": "#F1F5FA",
     "text2": "#BAC6D6",
-    "text3": "#7D8B9F",
+    "text3": "#94A3B8",
     "mono": "Cascadia Mono",
     # Additional semantic aliases for new code.
     "surface": "#0F131A",
@@ -55,6 +64,8 @@ COLORS: dict[str, str] = {
     "tint_warning_border": "#614B21",
     "tint_danger_bg": "#2E161D",
     "tint_danger_border": "#692938",
+    "tint_purple_bg": "#211A36",
+    "tint_purple_border": "#4C3B80",
     "nav_active_bg": "#16243B",
     "nav_active_border": "#254170",
     "table_sel_bg": "#1D2D47",
@@ -126,6 +137,7 @@ def build_stylesheet(overrides: Mapping[str, Any] | None = None) -> str:
     """
 
     c, f = _resolved_tokens(overrides)
+    check_url = _icon_url("check.svg")
     return f"""
 /* ---------- Application shell and typography ---------- */
 QApplication, QMainWindow, QDialog {{
@@ -171,14 +183,14 @@ QLabel#subtitle, QLabel[role="pageSubtitle"] {{
 QLabel[role="eyebrow"] {{
     color: {c['accent']};
     font-family: {f['mono']};
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 1px;
 }}
 QLabel[role="sectionLabel"] {{
     color: {c['text3']};
     font-family: {f['mono']};
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
 }}
 
@@ -366,23 +378,7 @@ QTextBrowser[embedded="true"] {{
     border-bottom-right-radius: 10px;
     padding: 4px;
 }}
-QComboBox {{ padding-right: 30px; }}
-QComboBox::drop-down {{
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    width: 28px;
-    border: none;
-}}
-QComboBox::down-arrow {{
-    width: 0px;
-    height: 0px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid {c['text3']};
-}}
-QComboBox:hover::down-arrow {{
-    border-top-color: {c['text']};
-}}
+QComboBox {{ padding-right: 28px; }}
 QComboBox QAbstractItemView {{
     background-color: {c['bg2']};
     color: {c['text']};
@@ -434,7 +430,7 @@ QHeaderView::section {{
     border-bottom: 1px solid {c['border']};
     padding: 8px 10px;
     font-family: {f['mono']};
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
 }}
 QTableCornerButton::section {{
@@ -528,7 +524,10 @@ QRadioButton::indicator {{ border-radius: 9px; }}
 QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {c['accent']}; }}
 QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
     background-color: {c['accent']};
-    border: 3px solid {c['tint_accent_bg']};
+    border: 1px solid {c['accent']};
+}}
+QCheckBox::indicator:checked {{
+    image: {check_url};
 }}
 QCheckBox:disabled, QRadioButton:disabled {{ color: {c['disabled_text']}; }}
 QProgressBar {{
@@ -595,7 +594,7 @@ QFrame[role="cardHeader"] {{
     border-top-right-radius: 10px;
 }}
 QLabel[role="cardTitle"] {{ color: {c['text']}; font-size: 13px; font-weight: 700; }}
-QLabel[role="cardSubtitle"] {{ color: {c['text3']}; font-family: {f['mono']}; font-size: 10px; }}
+QLabel[role="cardSubtitle"] {{ color: {c['text3']}; font-family: {f['mono']}; font-size: 11px; }}
 
 QFrame[role="metricCard"] {{
     background-color: {c['bg2']};
@@ -620,6 +619,7 @@ QFrame[role="metricIcon"] {{
 QFrame[role="metricIcon"][tone="danger"] {{ background-color: {c['tint_danger_bg']}; border-color: {c['tint_danger_border']}; }}
 QFrame[role="metricIcon"][tone="warning"] {{ background-color: {c['tint_warning_bg']}; border-color: {c['tint_warning_border']}; }}
 QFrame[role="metricIcon"][tone="success"] {{ background-color: {c['tint_success_bg']}; border-color: {c['tint_success_border']}; }}
+QFrame[role="metricIcon"][tone="purple"] {{ background-color: {c['tint_purple_bg']}; border-color: {c['tint_purple_border']}; }}
 QLabel[role="metricValue"] {{ color: {c['accent']}; font-family: {f['mono']}; font-size: 28px; font-weight: 700; }}
 QFrame[role="metricCard"][tone="danger"] QLabel[role="metricValue"] {{ color: {c['danger']}; }}
 QFrame[role="metricCard"][tone="warning"] QLabel[role="metricValue"] {{ color: {c['warning']}; }}

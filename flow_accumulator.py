@@ -31,13 +31,19 @@ class FlowAccumulator:
     def flush(self):
         with self._lock:
             pending, self._buckets = self._buckets, {}
+        if not pending:
+            return
         try:
-            # All buckets are written in one transaction (per-bucket commit was ~85x slower).
-            for bucket in pending.values():
-                self.db.upsert_flow_bucket(bucket, commit=False)
-            self.db.flush()
+            if hasattr(self.db, "upsert_flow_buckets"):
+                self.db.upsert_flow_buckets(pending.values())
+            else:
+                # Fallback for lightweight test fakes implementing only upsert_flow_bucket.
+                for bucket in pending.values():
+                    self.db.upsert_flow_bucket(bucket, commit=False)
+                self.db.flush()
         except Exception:
-            self.db.rollback()
+            if not hasattr(self.db, "upsert_flow_buckets"):
+                self.db.rollback()
             with self._lock:
                 for key, bucket in pending.items():
                     current = self._buckets.get(key)

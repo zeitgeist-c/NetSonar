@@ -160,9 +160,12 @@ Solda beş bölüm:
 
 ## Kurulum
 
-`NetSonar-<sürüm>.exe` dosyasını [Releases](https://github.com/zeitgeist-c/NetSonar/releases/latest) sayfasından indir ve çalıştır. Tek kurulum, tek kanal: `C:\Program Files\NetSonar` altına kurulur, yönetici onayı ister, masaüstü ve Başlat menüsü kısayolları oluşturur, kendini Uygulamalar listesine kaydeder.
+[Releases](https://github.com/zeitgeist-c/NetSonar/releases/latest) sayfasından iki resmî paketten birini indirin:
 
-Güncellemeler uygulama içinden çalışır: günde bir denetler, yeni kurulumu indirir, SHA-256'sını doğrular, kurmadan önce sorar, sonra kapanıp program klasörünü yerinde değiştirir ve yeniden başlar. Kullanıcı verisi ve model deposu program klasörü dışında durur ve her güncellemeden sağ çıkar. Yayımlanan sürüm kuruludan yeni değilse uygulama bunu söyler ve hiçbir şey yapmaz.
+- **Kurulum paketi (`NetSonar-<sürüm>.exe`):** `C:\Program Files\NetSonar` altına kurulur, yönetici onayı ister, masaüstü ve Başlat menüsü kısayolları oluşturur, kendini Uygulamalar listesine kaydeder. Kullanıcı verisi ve model deposu `%LOCALAPPDATA%\NetSonar` altındadır.
+- **Taşınabilir paket (`NetSonar-<sürüm>-portable.zip`):** yazılabilir bir klasöre çıkarıp `NetSonar.exe` dosyasını çalıştırın. Paketteki `portable.flag` işareti sayesinde tüm ayarlar, veritabanı, loglar, raporlar ve model deposu `.\data` içinde tutulur. Taşınabilir mod Windows kayıt defterine başlangıç kaydı eklemez; güncelleme denetiminde kurulum dosyasını çalıştırmak yerine GitHub Releases sayfasını açar.
+
+Kurulu sürümlerde güncellemeler uygulama içinden çalışır: günde bir denetler, yeni kurulumu indirir, SHA-256'sını doğrular, kurmadan önce sorar, sonra kapanıp program klasörünü yerinde değiştirir ve yeniden başlar. Kullanıcı verisi ve model deposu program klasörü dışında durur ve her güncellemeden sağ çıkar. Yayımlanan sürüm kuruludan yeni değilse uygulama bunu söyler ve hiçbir şey yapmaz.
 
 ## Komut satırı
 

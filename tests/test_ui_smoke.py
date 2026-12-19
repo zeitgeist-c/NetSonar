@@ -62,6 +62,9 @@ class FakeDatabase:
     def get_analysis_reports(self, *args, **kwargs):
         return []
 
+    def get_all_reports(self, *args, **kwargs):
+        return []
+
     def get_recent_reports(self, *args, **kwargs):
         return []
 

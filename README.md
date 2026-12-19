@@ -160,9 +160,12 @@ Five sections down the left:
 
 ## Install
 
-Download `NetSonar-<version>.exe` from [Releases](https://github.com/zeitgeist-c/NetSonar/releases/latest) and run it. One installer, one channel: it installs to `C:\Program Files\NetSonar`, asks for administrator approval, creates desktop and Start Menu shortcuts, and registers itself in Apps & Features.
+Download either official package from [Releases](https://github.com/zeitgeist-c/NetSonar/releases/latest):
 
-Updates run from inside the app: it checks once a day, downloads the new installer, verifies its SHA-256, asks before installing, then closes and replaces the program folder in place, restarting afterwards. User data and the model store live outside the program folder and survive every update. If the released version is not newer than the installed one, the app says so and does nothing.
+- **Installer (`NetSonar-<version>.exe`):** installs to `C:\Program Files\NetSonar`, asks for administrator approval, creates desktop and Start Menu shortcuts, and registers itself in Apps & Features. User data and the model store live in `%LOCALAPPDATA%\NetSonar`.
+- **Portable ZIP (`NetSonar-<version>-portable.zip`):** extract to a writable folder and run `NetSonar.exe`. The bundled `portable.flag` marker keeps all settings, database files, logs, reports, and the model store inside `.\data`. Portable mode does not write Windows Registry autostart entries and opens the GitHub Releases page instead of launching the installer during updates.
+
+Updates run from inside the app for installed builds: it checks once a day, downloads the new installer, verifies its SHA-256, asks before installing, then closes and replaces the program folder in place, restarting afterwards. User data and the model store live outside the program folder and survive every update. If the released version is not newer than the installed one, the app says so and does nothing.
 
 ## Command line
 

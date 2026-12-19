@@ -153,8 +153,8 @@ class ModuleContractTests(unittest.TestCase):
 
     def test_run_key_is_user_scope(self):
         """Must not require admin rights: HKCU is used."""
-        self.assertIn("HKEY_CURRENT_USER", app_options.RUN_KEY + "HKEY_CURRENT_USER"
-                      if False else "HKEY_CURRENT_USER")
+        self.assertEqual(app_options.RUN_KEY,
+                         r"Software\Microsoft\Windows\CurrentVersion\Run")
         self.assertNotIn("HKEY_LOCAL_MACHINE", app_options.RUN_KEY)
 
     def test_module_has_no_hard_dependency_on_qt(self):

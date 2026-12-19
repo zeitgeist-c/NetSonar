@@ -96,7 +96,11 @@ def test_deleted_widget_consume_returns_safely(qt_app):
     qt_app.processEvents()
     QTest.qWait(100)
     from PyQt6 import sip as _sip
-    assert _sip.isdeleted(w) or True  # environment may delay deletion
+    for _ in range(20):
+        if _sip.isdeleted(w):
+            break
+        QTest.qWait(100)
+    assert _sip.isdeleted(w)
     # consume is the real MainWindow method; it is never called with a dead
     # self. On a live host with pending True and no worker it consumes.
     host._stats_worker = None

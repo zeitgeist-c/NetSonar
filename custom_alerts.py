@@ -90,7 +90,7 @@ class AlertRule:
                 ):
                     raise ValueError("Invalid IPv4 wildcard pattern")
             else:
-                ipaddress.ip_address(pattern)
+                pattern = str(ipaddress.ip_address(pattern))
         return AlertRule(
             name=name,
             ip_pattern=pattern,

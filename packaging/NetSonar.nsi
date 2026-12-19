@@ -181,7 +181,7 @@ Section "NetSonar" SEC_APP
   ; the user preference must not change, so only an existing entry is updated.
   ${If} $AutostartWasEnabled == "1"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}" \
-      "'$INSTDIR\${APP_EXE}'"
+      "$\"$INSTDIR\${APP_EXE}$\""
   ${EndIf}
 
 ; INSTALLER LANGUAGE HANDOFF: write the chosen language into the install folder.

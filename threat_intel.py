@@ -84,7 +84,21 @@ def rank_candidates(rows: list[dict], suspicious_ports: set[int],
 class ThreatIntelService:
     def __init__(self, db, session=None):
         self.db = db
+        self._owns_session = session is None
         self.session = session or requests.Session()
+
+    def close(self):
+        if self._owns_session and self.session is not None:
+            close_fn = getattr(self.session, "close", None)
+            if callable(close_fn):
+                close_fn()
+            self.session = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()
 
     @staticmethod
     def _expiry(hours: int) -> str:

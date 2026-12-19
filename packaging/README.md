@@ -5,16 +5,18 @@ Windows machine without the source code or Python.
 
 ## End-user files
 
-    dist\NetSonar-vX.Y.Z-Setup.exe
+    release\NetSonar-X.Y.Z.exe
+    release\NetSonar-X.Y.Z-portable.zip
 
-Distribution has a single channel: the NSIS installer. Setup installs to a fixed
-location:
+Distribution provides two channels built from the same PyInstaller onedir output:
 
-    C:\Program Files\NetSonar\NetSonar.exe
-
-Setup asks for administrator approval. Desktop and Start Menu shortcuts are
-created, the uninstaller (`Uninstall.exe`) is generated, and the program appears
-in "Programs and Features".
+1. **NSIS Installer** (`NetSonar-X.Y.Z.exe`): installs to `C:\Program Files\NetSonar\NetSonar.exe`,
+   asks for administrator approval, creates desktop and Start Menu shortcuts, generates `Uninstall.exe`,
+   and registers in "Programs and Features". User data lives in `%LOCALAPPDATA%\NetSonar`.
+2. **Portable ZIP** (`NetSonar-X.Y.Z-portable.zip`): extract to a writable folder and run `NetSonar.exe`.
+   A `portable.flag` marker sits next to the executable so all settings, database, logs, reports, and
+   store files stay in `.\data`. Portable mode does not write Windows Registry autostart entries and
+   never invokes the NSIS installer during update checks.
 
 The package is a folder (onedir), not a single file: an update replaces the
 program folder in place, so startup is immediate.
@@ -22,10 +24,10 @@ program folder in place, so startup is immediate.
 ## Update channel
 
 The source repository is private; the installer asset is uploaded to the
-releases of the public `zeitgeist-c/NetSonar-Releases` repository. The program
+releases of the public `zeitgeist-c/NetSonar` repository. The program
 queries `releases/latest` with the unauthenticated GitHub API (update.py):
 
-1. The `NetSonar-vX.Y.Z-Setup.exe` asset is located (only this one is accepted).
+1. The `NetSonar-X.Y.Z.exe` (or legacy `NetSonar-vX.Y.Z-Setup.exe`) asset is located.
 2. The installer downloads into the user cache
    (`%LOCALAPPDATA%\NetSonar\cache\updates`) and its SHA256 is verified.
 3. After the user chooses "Start Installation", a confirmation window opens.
@@ -77,14 +79,18 @@ If the dependencies were installed before:
 
     powershell -ExecutionPolicy Bypass -File .\packaging\build.ps1 -SkipDependencyInstall
 
-Application folder only (no installer produced):
+Application folder only (no installer or portable ZIP produced):
 
-    powershell -ExecutionPolicy Bypass -File .\packaging\build.ps1 -SkipInstaller
+    powershell -ExecutionPolicy Bypass -File .\packaging\build.ps1 -SkipInstaller -SkipPortable
+
+Skip portable ZIP only:
+
+    powershell -ExecutionPolicy Bypass -File .\packaging\build.ps1 -SkipPortable
 
 The script creates the isolated environment under packaging\.build-venv.
 PyInstaller scratch output is prepared under packaging\build and
 packaging\app-dist and is removed automatically at the end of a successful
-build. The installer is written to the dist folder in the project root and its
+build. The installer is written to the release folder in the project root and its
 SHA256 digest is printed.
 
 The version number is read from the APP_VERSION value in config.py and passed to

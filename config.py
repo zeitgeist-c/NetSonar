@@ -11,11 +11,27 @@ from settings_service import protect_secret, unprotect_secret, validate_settings
 
 log = logging.getLogger("NetSonar.Config")
 
-APP_VERSION = "v0.6.9"
+APP_VERSION = "v0.7.0"
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+EXE_DIR = os.path.dirname(os.path.abspath(sys.executable)) if IS_FROZEN else APP_DIR
+PORTABLE_MARKER = "portable.flag"
 
-if IS_FROZEN:
+
+def is_portable() -> bool:
+    """Return True when running in portable mode (marker file or env override)."""
+    if os.environ.get("NETSONAR_PORTABLE") == "1":
+        return True
+    if IS_FROZEN:
+        return os.path.isfile(os.path.join(EXE_DIR, PORTABLE_MARKER))
+    return False
+
+
+IS_PORTABLE = is_portable()
+
+if IS_PORTABLE:
+    USER_DATA_DIR = os.path.join(EXE_DIR, "data")
+elif IS_FROZEN:
     USER_DATA_DIR = os.path.join(
         os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
         "NetSonar",
@@ -42,11 +58,7 @@ STORE_DIR = user_data_path("store")
 
 def install_language_file() -> str:
     """Path to install-language.txt in the install folder (NSIS language handoff)."""
-    try:
-        base = os.path.dirname(os.path.abspath(sys.argv[0]))
-    except Exception:
-        base = APP_DIR
-    return os.path.join(base, "install-language.txt")
+    return os.path.join(EXE_DIR, "install-language.txt")
 
 
 def get_language() -> str:
@@ -122,7 +134,7 @@ def _default_settings() -> dict:
         "ANALYSIS_INTERVAL_MINUTES": 60,
         "HIGH_TRAFFIC_THRESHOLD_BYTES": 50 * 1024 * 1024,
         "UPDATE_LAST_CHECK": "",
-        "LANGUAGE": "en",
+        "LANGUAGE": "",
         "UPDATE_LAST_SEEN_VERSION": "",
         "UPDATE_AVAILABLE": False,
         "AUTOSTART_ENABLED": False,
@@ -194,32 +206,42 @@ def load_settings():
         if any(not key.startswith("dpapi:") for key in stored_provider_keys):
             changed = True
     data = validate_settings(data, _default_settings())
+    raw_preserved: dict[str, object] = {}
     try:
-        keys = [unprotect_secret(key) for key in _split_api_keys(data.get("GEMINI_API_KEYS", []))]
-        if not keys and data.get("GEMINI_API_KEY"):
-            keys = [unprotect_secret(data["GEMINI_API_KEY"])]
+        raw_gemini = _split_api_keys(data.get("GEMINI_API_KEYS", []))
+        raw_gemini_single = data.get("GEMINI_API_KEY", "")
+        keys = [unprotect_secret(key) for key in raw_gemini]
+        if not keys and raw_gemini_single:
+            keys = [unprotect_secret(raw_gemini_single)]
         data["GEMINI_API_KEYS"] = keys
         data["GEMINI_API_KEY"] = keys[0] if keys else ""
     except Exception:
         log.warning("Stored Gemini keys undecryptable; continuing without them")
+        raw_preserved["GEMINI_API_KEYS"] = data.get("GEMINI_API_KEYS", [])
+        raw_preserved["GEMINI_API_KEY"] = data.get("GEMINI_API_KEY", "")
         data["GEMINI_API_KEYS"] = []
         data["GEMINI_API_KEY"] = ""
     for singular, plural in (("VIRUSTOTAL_API_KEY", "VIRUSTOTAL_API_KEYS"),
                              ("TAVILY_API_KEY", "TAVILY_API_KEYS")):
         try:
-            provider_keys = [unprotect_secret(key) for key in _split_api_keys(
-                data.get(plural, []))]
-            if not provider_keys and data.get(singular):
-                provider_keys = [unprotect_secret(str(data[singular]))]
+            raw_list = _split_api_keys(data.get(plural, []))
+            raw_single = data.get(singular, "")
+            provider_keys = [unprotect_secret(key) for key in raw_list]
+            if not provider_keys and raw_single:
+                provider_keys = [unprotect_secret(str(raw_single))]
             data[plural] = provider_keys
             data[singular] = provider_keys[0] if provider_keys else ""
         except Exception:
             log.warning("Stored %s keys undecryptable; continuing without them", plural)
+            raw_preserved[plural] = data.get(plural, [])
+            raw_preserved[singular] = data.get(singular, "")
             data[plural] = []
             data[singular] = ""
     if changed:
+        to_write = dict(data)
+        to_write.update(raw_preserved)
         try:
-            _write_settings(data)
+            _write_settings(to_write)
         except OSError:
             # A read-only settings file must not override other values such as the API key.
             pass
@@ -481,40 +503,26 @@ JSON alan adlarını aşağıdaki şemadaki gibi birebir kullan.
 severity değerleri yalnızca şu dört değerden biri olabilir:
 "low", "medium", "high", "critical"
 
-Şema:
+Şema (uygulanan zorunlu şema — alan adlarını birebir kullan):
 
 {
   "risk_score": 0.0,
   "status": "GÜVENLİ",
-  "threats_found": 0,
-  "suspicious_connections": [
+  "summary": "string",
+  "findings": [
     {
-      "ip": "string",
-      "port": 0,
-      "protocol": "string",
-      "process": "string",
-      "bytes_sent": 0,
-      "bytes_received": 0,
-      "country": "unknown",
+      "flow_refs": [0],
+      "source_refs": ["string"],
       "severity": "low",
-      "reason": "string",
-      "action": "string"
+      "confidence": 0.0,
+      "evidence": "string",
+      "recommended_action": "string",
+      "block_now": false
     }
-  ],
-  "indicators": {
-    "c2_patterns": [],
-    "exfil_detected": false,
-    "port_scan_ips": [],
-    "suspicious_processes": [],
-    "dns_tunneling_suspected": false,
-    "after_hours_activity": false,
-    "known_threat_matches": [],
-    "high_volume_transfers": [],
-    "risky_ports_detected": []
-  },
-  "recommendations": [],
-  "summary": "string"
+  ]
 }
+
+Tehdit yoksa findings alanını boş dizi yap: []
 
 ALAN KURALLARI
 
@@ -525,96 +533,49 @@ status:
 Risk skoruna göre yalnızca şu değerlerden birini kullan:
 "GÜVENLİ", "DÜŞÜK RİSK", "ORTA RİSK", "YÜKSEK RİSK", "KRİTİK TEHDİT"
 
-threats_found:
-suspicious_connections dizisindeki şüpheli bağlantı sayısını yaz.
-
-suspicious_connections:
-Yalnızca kanıtlanabilir şekilde şüpheli görünen bağlantıları ekle.
+findings:
+Yalnızca kanıtlanabilir şekilde şüpheli görünen bulguları ekle.
 Tehdit yoksa boş dizi döndür: []
+Her bulgu, girdideki akış ve kaynak kayıtlarına flow_refs (akış sıra numaraları)
+ve source_refs (kaynak kayıt kimlikleri) ile bağlanmalıdır.
+Uydurma referans yazma; numaralar girdide yoksa ilgili alanı boş dizi yap.
 
-ip:
-Hedef IP adresini yaz.
-
-port:
-Port numarasını yaz.
-
-protocol:
-TCP, UDP, DNS, ICMP veya girdide verilen protokol değerini yaz.
-
-process:
-Bağlantıyı yapan süreç adını yaz.
-
-bytes_sent:
-Girdide gönderilen byte bilgisi varsa yaz.
-Yoksa ve yalnızca toplam byte bilgisi varsa bu alana toplam byte değerini yaz.
-
-bytes_received:
-Girdide alınan byte bilgisi varsa yaz.
-Yoksa 0 yaz.
-
-country:
-Girdide ülke bilgisi varsa yaz.
-Yoksa "unknown" yaz.
-Ülke bilgisi uydurma.
+flow_refs / source_refs:
+Girdide verilen sıra numarası ve kayıt kimliklerini yaz.
+Yoksa [] yaz.
 
 severity:
-Bağlantı riskine göre "low", "medium", "high" veya "critical" değerlerinden birini kullan.
+Bulgu riskine göre "low", "medium", "high" veya "critical" değerlerinden birini kullan.
 
-reason:
+confidence:
+Bulgudan ne kadar emin olduğunu 0.0–1.0 arasında ver.
+Veri yetersizse düşük tut.
+
+evidence:
 Şüphe nedenini kısa, net ve kanıta dayalı yaz.
+Hedef IP, port, protokol, süreç adı, byte miktarı, ülke ve zaman bilgisini
+girdide varsa yaz; yoksa uydurma.
 Örnek:
 "Riskli port kullanımı; powershell.exe süreci üzerinden dış IP bağlantısı; yüksek hacimli transfer"
+C2 şüphesi için zaman ve tekrar bilgisi gerekir; yoksa kesin C2 deme.
+Dışa veri gönderimi iddiası için yön bilgisi gerekir; yalnızca toplam byte
+yüksek diye exfiltration deme.
+Port taraması, DNS tünelleme, mesai dışı aktivite (02:00–06:00) ve tehdit
+istihbaratı / IOC eşleşmesi iddialarını da yalnızca girdide kanıtı varsa yaz.
 
-action:
+recommended_action:
 Önerilen müdahaleyi kısa ve uygulanabilir yaz.
 Örnek:
 "Süreci incele, hedef IP bağlantısını geçici olarak engelle, uç noktayı EDR ile tara"
-
-indicators.c2_patterns:
-Yalnızca zaman, tekrar veya düzenli bağlantı bilgisi varsa doldur.
-Yoksa boş dizi kullan.
-
-indicators.exfil_detected:
-Yön bilgisi ve yüksek dışa veri gönderimi varsa true yap.
-Yön bilgisi yoksa yalnızca toplam byte yüksek diye true yapma.
-
-indicators.port_scan_ips:
-Port tarama davranışı kanıtlanabiliyorsa ilgili IP’leri ekle.
-Yoksa boş dizi kullan.
-
-indicators.suspicious_processes:
-Şüpheli süreç adlarını listele.
-Tekrar edenleri yalnızca bir kez yaz.
-
-indicators.dns_tunneling_suspected:
-Yalnızca DNS tünelleme için yeterli DNS verisi varsa true yap.
-Yoksa false yap.
-
-indicators.after_hours_activity:
-Zaman verisi varsa ve aktivite 02:00–06:00 aralığında gerçekleşmişse true yap.
-Zaman verisi yoksa false yap.
-
-indicators.known_threat_matches:
-Yalnızca girdide tehdit istihbaratı / IOC eşleşmesi açıkça verilmişse doldur.
-Yoksa boş dizi kullan.
-
-indicators.high_volume_transfers:
-1 MB üzeri transfer içeren bağlantıları kısa açıklamalarla listele.
-Yoksa boş dizi kullan.
-
-indicators.risky_ports_detected:
-Tespit edilen riskli portları listele.
-Yoksa boş dizi kullan.
-
-recommendations:
-Bulgulara göre uygulanabilir savunma önerileri üret.
-Öneriler genel ama pratik olmalıdır.
-Örnekler:
+Genel savunma önerileri:
 - Şüpheli hedef IP adreslerini güvenlik duvarında geçici olarak engelleyin.
 - Şüpheli süreçlerin başlatılma kaynağını inceleyin.
 - Uç noktayı EDR veya antivirüs ile tarayın.
 - SIEM üzerinde aynı IP, süreç ve port kombinasyonları için geçmiş korelasyon yapın.
 - Gerekiyorsa kullanıcı hesabı ve cihaz izolasyonu uygulayın.
+
+block_now:
+Bulgu acil engelleme gerektiriyorsa true, yoksa false yap.
 
 summary:
 Genel sonucu kısa ve net özetle.
@@ -630,7 +591,7 @@ JSON GEÇERLİLİK KURALLARI
 - Sayısal değerleri tırnak içine alma.
 - Boş veri varsa [] veya false kullan.
 - Bilinmeyen ülke için "unknown" kullan.
-- Tehdit yoksa risk_score değerini düşük tut, suspicious_connections alanını [] yap ve threats_found değerini 0 yaz."""
+- Tehdit yoksa risk_score değerini düşük tut ve findings alanını [] yap."""
 
 PROMPT_FILE = user_data_path("config", "ai_prompt.txt")
 DEFAULT_PROMPT_FILE = app_path("config", "ai_prompt.txt")
@@ -654,3 +615,52 @@ def save_ai_prompt(prompt: str):
         f.write(prompt)
 
 AI_PROMPT = get_ai_prompt()
+
+
+def refresh_settings() -> dict:
+    """Reload settings.json into module globals without calling importlib.reload()."""
+    global _settings, GEMINI_API_KEYS, GEMINI_API_KEY, GEMINI_MODEL
+    global VIRUSTOTAL_API_KEYS, VIRUSTOTAL_API_KEY
+    global TAVILY_API_KEYS, TAVILY_API_KEY
+    global ANALYSIS_INTERVAL_MINUTES, SUSPICIOUS_BYTES_THRESHOLD
+    global AUTO_BLOCK_ENABLED, AUTO_BLOCK_MIN_RISK_SCORE, AI_PROMPT
+
+    loaded = load_settings()
+    _settings = loaded
+
+    gemini_keys = (
+        _split_api_keys(os.getenv("AG_TARA_GEMINI_KEYS"))
+        or _split_api_keys(os.getenv("AG_TARA_GEMINI_KEY"))
+        or _split_api_keys(loaded.get("GEMINI_API_KEYS", []))
+        or _split_api_keys(loaded.get("GEMINI_API_KEY", ""))
+    )
+    GEMINI_API_KEYS = gemini_keys
+    GEMINI_API_KEY = gemini_keys[0] if gemini_keys else ""
+
+    model = loaded.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+    GEMINI_MODEL = model if model in SUPPORTED_GEMINI_MODELS else DEFAULT_GEMINI_MODEL
+
+    vt_keys = (
+        _split_api_keys(os.getenv("AG_TARA_VIRUSTOTAL_KEYS"))
+        or _split_api_keys(loaded.get("VIRUSTOTAL_API_KEYS", []))
+        or _split_api_keys(loaded.get("VIRUSTOTAL_API_KEY", ""))
+    )
+    VIRUSTOTAL_API_KEYS = vt_keys
+    VIRUSTOTAL_API_KEY = vt_keys[0] if vt_keys else ""
+
+    tavily_keys = (
+        _split_api_keys(os.getenv("AG_TARA_TAVILY_KEYS"))
+        or _split_api_keys(loaded.get("TAVILY_API_KEYS", []))
+        or _split_api_keys(loaded.get("TAVILY_API_KEY", ""))
+    )
+    TAVILY_API_KEYS = tavily_keys
+    TAVILY_API_KEY = tavily_keys[0] if tavily_keys else ""
+
+    ANALYSIS_INTERVAL_MINUTES = int(loaded.get("ANALYSIS_INTERVAL_MINUTES", 60))
+    SUSPICIOUS_BYTES_THRESHOLD = int(
+        loaded.get("HIGH_TRAFFIC_THRESHOLD_BYTES", 50 * 1024 * 1024)
+    )
+    AUTO_BLOCK_ENABLED = bool(loaded.get("AUTO_BLOCK_ENABLED", False))
+    AUTO_BLOCK_MIN_RISK_SCORE = float(loaded.get("AUTO_BLOCK_MIN_RISK_SCORE", 7.0))
+    AI_PROMPT = get_ai_prompt()
+    return loaded

@@ -135,6 +135,11 @@ class AppButton(QPushButton):
         self._animate_glow(10.0)
         super().leaveEvent(event)
 
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt API
+        if not self._busy:
+            self._label = text
+        super().setText(text)
+
     def set_busy(self, busy: bool) -> None:
         """Expose a stable loading state without changing button geometry."""
 
@@ -164,20 +169,37 @@ class StatusPill(QLabel):
         self.setProperty("role", "statusPill")
         self.setProperty("status", status)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.setWordWrap(False)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        self.ensurePolished()
+        hint = super().sizeHint()
+        fm = self.fontMetrics()
+        min_w = fm.horizontalAdvance(self.text()) + 28
+        return QSize(max(hint.width(), min_w), max(hint.height(), 24))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        return self.sizeHint()
+
+    def _sync_layout(self) -> None:
+        self.ensurePolished()
+        self.updateGeometry()
+        self.adjustSize()
+        parent = self.parentWidget()
+        if parent is not None and parent.layout() is not None:
+            parent.layout().activate()
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt API
         super().setText(text)
-        self.adjustSize()
-        self.updateGeometry()
+        self._sync_layout()
 
     def set_status(self, status: str, text: str | None = None) -> None:
         self.setProperty("status", status)
         if text is not None:
             super().setText(text)
         _repolish(self)
-        self.adjustSize()
-        self.updateGeometry()
+        self._sync_layout()
 
 
 class PageHeader(QFrame):
@@ -492,7 +514,7 @@ class EmptyState(QFrame):
         self.body_label = QLabel(body)
         self.body_label.setProperty("role", "emptyBody")
         self.body_label.setWordWrap(True)
-        self.body_label.setFixedWidth(460)
+        self.body_label.setMaximumWidth(460)
         self.body_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.body_label.setVisible(bool(body))
         body_wrap = QHBoxLayout()

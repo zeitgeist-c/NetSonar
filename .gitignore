@@ -16,6 +16,7 @@ _analysis_result.txt
 config/settings.json
 packaging/build/
 packaging/app-dist/
+packaging/portable-stage/
 packaging/.build-venv/
 dist/*.exe
 .agents/

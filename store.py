@@ -187,8 +187,10 @@ def install_item(name: str, source: str | os.PathLike, kind: str = KIND_MODEL,
     target.parent.mkdir(parents=True, exist_ok=True)
 
     staging = target.with_name(target.name + ".incoming")
-    if staging.exists():
+    if staging.is_dir():
         shutil.rmtree(staging, ignore_errors=True)
+    elif staging.exists():
+        staging.unlink(missing_ok=True)
     try:
         if source_path.is_dir():
             shutil.copytree(source_path, staging)
@@ -202,7 +204,10 @@ def install_item(name: str, source: str | os.PathLike, kind: str = KIND_MODEL,
                 target.unlink(missing_ok=True)
         os.replace(staging, target)
     except OSError as exc:
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging.is_dir():
+            shutil.rmtree(staging, ignore_errors=True)
+        elif staging.exists():
+            staging.unlink(missing_ok=True)
         raise StoreError(t("Depoya kopyalanamadı: {exc}", exc=exc)) from exc
 
     record = {

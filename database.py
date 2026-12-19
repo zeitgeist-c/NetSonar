@@ -151,6 +151,34 @@ class Database:
                 self.conn.commit()
             return int(row[0])
 
+    def upsert_flow_buckets(self, buckets) -> int:
+        """Atomically upsert a batch of flow buckets inside one transaction."""
+        rows = list(buckets)
+        if not rows:
+            return 0
+        with self._atomic():
+            for data in rows:
+                fields = dict(data)
+                now = fields.get("last_seen") or datetime.now().isoformat()
+                fields.setdefault("first_seen", now)
+                fields.setdefault("last_seen", now)
+                fields.setdefault("process", "unknown")
+                for key in ("sent_bytes", "received_bytes", "sent_packets", "received_packets"):
+                    fields.setdefault(key, 0)
+                self.conn.execute("""INSERT INTO flow_buckets
+                    (bucket_start,local_ip,local_port,remote_ip,remote_port,protocol,process,
+                     sent_bytes,received_bytes,sent_packets,received_packets,first_seen,last_seen)
+                    VALUES (:bucket_start,:local_ip,:local_port,:remote_ip,:remote_port,:protocol,:process,
+                            :sent_bytes,:received_bytes,:sent_packets,:received_packets,:first_seen,:last_seen)
+                    ON CONFLICT(bucket_start,local_ip,local_port,remote_ip,remote_port,protocol,process)
+                    DO UPDATE SET sent_bytes=sent_bytes+excluded.sent_bytes,
+                      received_bytes=received_bytes+excluded.received_bytes,
+                      sent_packets=sent_packets+excluded.sent_packets,
+                      received_packets=received_packets+excluded.received_packets,
+                      first_seen=MIN(first_seen,excluded.first_seen),
+                      last_seen=MAX(last_seen,excluded.last_seen)""", fields)
+        return len(rows)
+
     def flush(self):
         with self._lock:
             self.conn.commit()
@@ -385,6 +413,8 @@ class Database:
                               (self._cutoff(24 * 35),))
             self.conn.execute("""DELETE FROM analysis_batches
                 WHERE status IN('completed','expired') AND created_at<?""", (audit_cutoff,))
+            self.conn.execute("""DELETE FROM analysis_chunks
+                WHERE batch_id NOT IN (SELECT id FROM analysis_batches)""")
         with self._lock:
             if not self.conn.in_transaction:
                 self.conn.execute("PRAGMA wal_checkpoint(PASSIVE)")

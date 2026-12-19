@@ -3,7 +3,6 @@
 from __future__ import annotations
 from i18n import t
 
-import importlib
 import ipaddress
 import json
 import logging
@@ -49,7 +48,7 @@ def _session():
 
 def _cfg():
     import config
-    importlib.reload(config)
+    config.refresh_settings()
     return config
 
 
@@ -299,7 +298,8 @@ class AIAnalyzer:
         try:
             from threat_intel import ThreatIntelService
             if stage_callback: stage_callback(t("Aday IP'ler seçiliyor…"), 15)
-            intel = ThreatIntelService(self.db).enrich_batch(batch["id"], cfg, stage_callback)
+            with ThreatIntelService(self.db) as intel_svc:
+                intel = intel_svc.enrich_batch(batch["id"], cfg, stage_callback)
             priority_ips = {item["indicator"] for item in intel["virustotal"]
                             if item.get("verdict") in {"malicious", "suspicious"}}
             flows = self.db.get_priority_batch_flows(

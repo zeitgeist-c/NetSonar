@@ -58,7 +58,12 @@ def _send_toast(title: str, message: str, severity: str = "info"):
 
 def _log(title: str, message: str, level: str = "INFO"):
     """Her durumda log'a yaz."""
-    levels = {"INFO": log.info, "WARNING": log.warning, "ERROR": log.error}
+    levels = {
+        "INFO": log.info,
+        "WARNING": log.warning,
+        "ERROR": log.error,
+        "CRITICAL": log.critical,
+    }
     logger_fn = levels.get(level, log.info)
     logger_fn("%s: %s", title, message)
 

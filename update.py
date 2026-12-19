@@ -100,6 +100,25 @@ def installer_asset_name(version: str) -> str:
     return f"NetSonar-v{clean_version(version)}-Setup.exe"
 
 
+def portable_asset_name(version: str) -> str:
+    """Portable release archive name for a version: NetSonar-0.6.0-portable.zip."""
+    return f"NetSonar-{clean_version(version)}-portable.zip"
+
+
+def is_portable() -> bool:
+    """Return True when running from a portable package."""
+    try:
+        from config import is_portable as _cfg_is_portable
+        return bool(_cfg_is_portable())
+    except Exception:
+        return False
+
+
+def can_self_update() -> bool:
+    """Only installed (non-portable) builds may run the in-place NSIS installer."""
+    return is_installed() and not is_portable()
+
+
 def parse_release(payload: dict) -> UpdateInfo:
     """Pull the installer asset out of a /releases/latest payload.
 
@@ -247,27 +266,40 @@ def installed_version() -> str:
     exe = Path(sys.executable)
     try:
         import ctypes
-        size = ctypes.c_ulong(0)
-        handle = ctypes.windll.version.GetFileVersionInfoSizeW(str(exe), ctypes.byref(size))
-        if not handle or not size.value:
+        from ctypes import wintypes
+        version_dll = ctypes.WinDLL("version")
+        get_size = version_dll.GetFileVersionInfoSizeW
+        get_size.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+        get_size.restype = wintypes.DWORD
+        get_info = version_dll.GetFileVersionInfoW
+        get_info.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+        get_info.restype = wintypes.BOOL
+        query_val = version_dll.VerQueryValueW
+        query_val.argtypes = [
+            ctypes.c_void_p, wintypes.LPCWSTR,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint),
+        ]
+        query_val.restype = wintypes.BOOL
+
+        dummy = wintypes.DWORD(0)
+        buf_size = get_size(str(exe), ctypes.byref(dummy))
+        if not buf_size:
             return ""
-        buffer = ctypes.create_string_buffer(size.value)
-        if not ctypes.windll.version.GetFileVersionInfoW(str(exe), 0, size.value, buffer):
+        buffer = ctypes.create_string_buffer(buf_size)
+        if not get_info(str(exe), 0, buf_size, buffer):
             return ""
-        # The VS_FIXEDFILEINFO structure holds the FileVersion (MS+LS) fields.
+        # VS_FIXEDFILEINFO: [0]=dwSignature, [1]=dwStrucVersion, [2]=dwFileVersionMS, [3]=dwFileVersionLS.
         address = ctypes.c_void_p()
         length = ctypes.c_uint()
-        ok = ctypes.windll.version.VerQueryValueW(
-            buffer, "\\", ctypes.byref(address), ctypes.byref(length))
-        if not ok or not address:
+        ok = query_val(buffer, "\\", ctypes.byref(address), ctypes.byref(length))
+        if not ok or not address or length.value < 16:
             return ""
-        ffi = ctypes.cast(address, ctypes.POINTER(ctypes.c_int * 8)).contents
-        parts = [(ffi[0] >> 16) & 0xFFFF, ffi[0] & 0xFFFF,
-                 (ffi[1] >> 16) & 0xFFFF, ffi[1] & 0xFFFF]
+        ffi = ctypes.cast(address, ctypes.POINTER(ctypes.c_uint32 * 13)).contents
+        ms, ls = ffi[2], ffi[3]
+        parts = [(ms >> 16) & 0xFFFF, ms & 0xFFFF, (ls >> 16) & 0xFFFF, ls & 0xFFFF]
         text = ".".join(str(p) for p in parts)
         # "0.6.0.0" -> "0.6.0"
-        trimmed = ".".join(text.split(".")[:3]).rstrip(".")
-        return trimmed
+        return ".".join(text.split(".")[:3]).rstrip(".")
     except Exception as exc:
         log.debug("installed_version could not be read: %s", exc)
         return ""
@@ -281,6 +313,8 @@ def launch_installer(installer: Path, wait: bool = False) -> int:
     installer can replace its files, so the caller exits first and the
     installer is started detached.
     """
+    if is_portable():
+        raise UpdateError("Installer update is disabled in portable mode.")
     if not installer.exists():
         raise UpdateError(t("Kurulum dosyası bulunamadı."))
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) if not wait else 0
@@ -480,6 +514,8 @@ def spawn_install_baton(installer: Path, old_pid: int, version: str = "") -> Non
     batch file is started with ShellExecute "runas", i.e. elevated (UAC
     prompts). An already elevated context gets no extra prompt.
     """
+    if is_portable():
+        raise UpdateError("Installer update is disabled in portable mode.")
     script = write_install_baton(installer, old_pid, version)
     # Yalnizca DETACHED_PROCESS: CREATE_NEW_CONSOLE ile birlikte
     # gecersiz parametre hatasi verir (WinError 87).
@@ -498,6 +534,8 @@ def run_installer_elevated(installer: Path) -> int:
     Popen from an unelevated context it stalls on UAC and the install never
     happens. ShellExecute "runas" solves that.
     """
+    if is_portable():
+        raise UpdateError("Installer update is disabled in portable mode.")
     if not installer.exists():
         raise UpdateError(t("Kurulum dosyası bulunamadı."))
     import ctypes

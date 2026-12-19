@@ -189,13 +189,21 @@ class AutostartController:
                 log.error("Baslangic komutu olusturulamadi")
                 return False
             ok = self._write_registry(command)
+            if not ok:
+                log.warning("Baslangic kaydi yazilamadi; ayar degistirilmedi")
+                return False
+            verified = self._read_registry() is not None
         else:
             ok = self._delete_registry()
-        self._set(SETTING_AUTOSTART, enabled)
-        verified = self.is_enabled() == enabled
+            if not ok:
+                log.warning("Baslangic kaydi silinemedi; ayar degistirilmedi")
+                return False
+            verified = self._read_registry() is None
         if not verified:
             log.warning("Baslangic tercihi dogrulanamadi (istenen=%s)", enabled)
-        return bool(ok and verified)
+            return False
+        self._set(SETTING_AUTOSTART, enabled)
+        return True
 
     def refresh(self) -> bool:
         """Refresh the registry entry with the current command (after install/update).

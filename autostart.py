@@ -40,26 +40,50 @@ REG_VALUE = _default_command()
 
 def _controller() -> AutostartController:
     """Autostart controller specific to NetSonar."""
-    return AutostartController(app_name=APP_NAME, exe_path=_default_command())
+    if getattr(sys, "frozen", False):
+        return AutostartController(app_name=APP_NAME, exe_path=sys.executable)
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    main_path = os.path.join(app_dir, "main.py")
+    return AutostartController(app_name=APP_NAME, entry_point=main_path)
+
+
+def _is_portable() -> bool:
+    try:
+        import config
+        return bool(config.is_portable())
+    except Exception:
+        return False
 
 
 def is_autostart_enabled() -> bool:
     """Is autostart enabled?"""
+    if _is_portable():
+        return False
     return _controller().is_enabled()
 
 
 def enable_autostart() -> bool:
     """Enable autostart."""
+    if _is_portable():
+        log.info("Autostart skipped in portable mode (zero-registry).")
+        return False
     return _controller().set_enabled(True)
 
 
 def disable_autostart() -> bool:
     """Disable autostart."""
+    if _is_portable():
+        return True
     return _controller().set_enabled(False)
 
 
 def set_autostart(enabled: bool) -> bool:
     """Apply and verify the requested registry state."""
+    if _is_portable():
+        if enabled:
+            log.info("Autostart skipped in portable mode (zero-registry).")
+            return False
+        return True
     return _controller().set_enabled(enabled)
 
 
@@ -69,6 +93,8 @@ def retarget_launch(exe_path: str) -> bool:
     A disabled entry stays disabled; an enabled one is rewritten so the
     next boot launches the fresh versioned exe, not the superseded one.
     """
+    if _is_portable():
+        return False
     controller = AutostartController(app_name=APP_NAME, exe_path=exe_path)
     if not controller.is_enabled():
         return True

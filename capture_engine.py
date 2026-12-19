@@ -249,8 +249,16 @@ class CaptureEngine:
                 time.sleep(2)
 
     def _map_updater(self):
+        last_ip_refresh = time.monotonic()
         while self._running:
             _update_process_map()
+            if time.monotonic() - last_ip_refresh >= 30.0:
+                try:
+                    self._local_ips = frozenset(get_local_addresses())
+                    self._broadcast_ips = frozenset(get_broadcast_addresses())
+                except Exception as exc:
+                    log.debug("Local IP refresh failed: %s", exc)
+                last_ip_refresh = time.monotonic()
             for _ in range(5):
                 if not self._running:
                     return
